@@ -1,0 +1,25 @@
+name: Native mobile checks
+on:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+  push:
+    branches: [main, feat/native-mobile-app]
+    paths:
+      - 'apps/mobile/**'
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npx expo-doctor

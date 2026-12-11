@@ -80,7 +80,7 @@ function getPlatformIntegrations(): PlatformSettings['integrations'] {
     ttsConfigured: Boolean(process.env.TTS_API_KEY?.trim()),
     videoRendererConfigured: Boolean(process.env.VIDEO_RENDERER_URL?.trim()),
     googleAuthConfigured: Boolean(process.env.GOOGLE_CLIENT_ID?.trim()),
-    databaseMode: process.env.MONGODB_URI?.trim() ? 'mongodb' : 'sqlite-local',
+    databaseMode: 'sqlite-local',
   };
 }
 

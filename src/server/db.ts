@@ -24,12 +24,11 @@ import type {
   WorkoutSession,
 } from '../types/repwise.ts';
 
-const dataDir = path.resolve(process.cwd(), '.data');
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
-}
-
-const dbPath = path.join(dataDir, 'repwise.db');
+const defaultDataDir = path.resolve(process.cwd(), '.data');
+// DATABASE_PATH allows production hosts to mount a durable volume without changing
+// the default local-development location.
+const dbPath = path.resolve(process.env.DATABASE_PATH?.trim() || path.join(defaultDataDir, 'repwise.db'));
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 export const db = new DatabaseSync(dbPath);
 
 db.exec(`

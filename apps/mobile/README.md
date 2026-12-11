@@ -1,6 +1,6 @@
 # REPWISE native mobile app
 
-A native React Native / Expo application for iOS and Android. It is not a WebView. The website remains the existing React + Vite application. All clients call the same Express API and share the same user records when the API is deployed against a shared durable database.
+A native React Native / Expo application for iOS and Android. It is not a WebView. The website remains the existing React + Vite application. All clients call the same Express API. The current database is SQLite; deploy one API instance with a persistent mounted disk so every client reads and writes the same database file.
 
 ## Requirements
 
@@ -42,7 +42,7 @@ The native client uses the existing server endpoints. Website and mobile clients
 ## Production deployment checklist
 
 1. Configure a stable, high-entropy `JWT_SECRET` on the API service. The current auth module generates a random secret at process start if missing, which invalidates existing sessions after restarts and cannot validate tokens across multiple instances.
-2. Configure `MONGODB_URI` and verify every API data path uses the shared durable database. The current SQLite mode stores data on local disk and is not a shared multi-instance production database.
+2. The current backend is SQLite-only. (The old `MONGODB_URI` example was misleading; there is no MongoDB adapter.) For the MVP, run one API instance, mount a persistent disk and set `DATABASE_PATH` to a path on that disk. All clients share records through that one API/database. Do not run multiple API instances with separate local disks. A future scale-out migration requires a real shared database adapter and data migration.
 3. Configure `GEMINI_API_KEY` server-side to enable AI Coach and AI plan generation.
 4. Set `EXPO_PUBLIC_API_URL` to the HTTPS API origin.
 5. Configure final bundle identifiers, icons, splash artwork, privacy policy, account deletion and store disclosures before submission.
@@ -57,4 +57,4 @@ npx eas-cli build --platform all --profile production
 
 ## Still to build
 
-Native plan creation / AI plan generation UI, editable profile, subscription checkout, push notifications, offline-first sync, app deep links, and a full admin console. Do not advertise these as available until implemented and tested.
+AI workout-plan generation UI, editable profile, subscription checkout, push notifications, offline-first sync, app deep links, and a full admin console. Do not advertise these as available until implemented and tested.
