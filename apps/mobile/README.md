@@ -34,7 +34,7 @@ Most screens work in Expo Go. Real RevenueCat purchases and remote push notifica
 - Active workout execution, set/reps/load logging, timers and session history
 - Progress measurements, workout history and personal records
 - Gemini-powered AI Coach
-- Encrypted offline cache for previously loaded GET responses (AES key held in iOS Keychain / Android Keystore)
+- Encrypted offline cache for previously loaded GET responses (AES-GCM key held in iOS Keychain / Android Keystore)
 - Encrypted offline queue for workout sessions and body-weight measurements; queued writes use server idempotency keys and sync when connectivity returns
 - Local daily workout reminder and remote push registration
 - RevenueCat-powered App Store / Google Play subscription purchase and restore UI

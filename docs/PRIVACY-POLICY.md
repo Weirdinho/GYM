@@ -30,7 +30,7 @@ Use **Profile → Delete account** to delete your REPWISE account and associated
 
 ## Security
 
-REPWISE uses authenticated API access, secure device storage for mobile access tokens, and encrypted local storage for offline caches and queued fitness updates. The local encryption key is stored using the platform's secure key store. No online service can guarantee absolute security. Production deployments must use HTTPS, a stable secret, persistent secured infrastructure, access controls and backups.
+REPWISE uses authenticated API access, secure device storage for mobile access tokens, and AES-GCM encrypted local storage for offline caches and queued fitness updates. The local encryption key is stored using the platform's secure key store. No online service can guarantee absolute security. Production deployments must use HTTPS, a stable secret, persistent secured infrastructure, access controls and backups.
 
 ## Contact
 
