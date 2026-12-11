@@ -1,6 +1,6 @@
 # REPWISE native mobile app
 
-REPWISE has three clients: the existing React + Vite website and separate native React Native / Expo applications for iOS and Android. The native apps are not WebViews. All clients use the same Express API and shared SQLite database.
+REPWISE has three clients: the existing React + Vite website and separate native React Native / Expo applications for iOS and Android. The native apps are not WebViews. CI validates the mobile TypeScript/Expo configuration and also runs the existing web/backend typecheck and production build. All clients use the same Express API and shared SQLite database.
 
 ## Requirements
 

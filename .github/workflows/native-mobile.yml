@@ -3,6 +3,13 @@ on:
   pull_request:
     paths:
       - 'apps/mobile/**'
+      - 'server.ts'
+      - 'src/server/**'
+      - 'package.json'
+      - '.env.example'
+      - 'public/**'
+      - 'docs/**'
+      - '.github/workflows/native-mobile.yml'
   push:
     branches: [main, feat/native-mobile-app]
     paths:
