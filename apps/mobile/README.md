@@ -33,11 +33,15 @@ Scan the QR code with Expo Go, or press `a` to open Android. iOS simulator requi
 - Exercise library
 - Progress, measurement logging, workout history and personal records
 - AI Coach conversations using server-side Gemini
-- Account profile and sign out
+- Editable athlete profile, account profile and sign out
 
 ## Shared API
 
 The native client uses the existing server endpoints. Website and mobile clients remain separate front ends; user identity and data are shared through the backend.
+
+## Important billing limitation
+
+The existing subscription checkout API currently marks a user as Pro and records a successful payment after checking only whether a provider secret exists. It does not create a provider checkout session or verify a payment callback. The native app intentionally does not expose this endpoint as a real purchase flow. Do not enable subscriptions or advertise paid checkout until the server implements and verifies Stripe / Paystack transactions.
 
 ## Production deployment checklist
 
@@ -57,4 +61,4 @@ npx eas-cli build --platform all --profile production
 
 ## Still to build
 
-AI workout-plan generation UI, editable profile, subscription checkout, push notifications, offline-first sync, app deep links, and a full admin console. Do not advertise these as available until implemented and tested.
+Native subscription checkout, push notifications, offline-first sync, app deep links, and a full admin console. Do not advertise these as available until implemented and tested.
