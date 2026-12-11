@@ -1,47 +1,51 @@
-# REPWISE cross-platform architecture and delivery plan
+# REPWISE three-client platform architecture
 
-## Architecture
+## Product architecture
 
-- Web client: existing React 19 + Vite application at repository root.
-- Native clients: Expo + React Native in `apps/mobile`, with native iOS and Android navigation and controls.
-- API: existing Express service in `server.ts`; both clients use the same authenticated REST endpoints.
-- Data: SQLite fallback is suitable for local development/single-instance use. Use the existing MongoDB integration for durable shared production storage and horizontal scaling.
-- AI: Gemini calls remain server-side. Mobile clients must never receive provider secrets.
+- Web: existing React + Vite website, unchanged.
+- iOS: Expo / React Native native application in `apps/mobile`.
+- Android: Expo / React Native native application in `apps/mobile`.
+- API: existing Node.js / Express service.
+- Shared data: existing database abstraction; production must use durable shared MongoDB (or equivalent), not per-instance local SQLite.
 
-## Existing API used by mobile
+## Native mobile implementation
 
-- `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`
-- `GET /api/plans`
-- `GET /api/workouts`
-- `GET /api/progress`
-- `GET /api/exercises`
+The app uses native navigation and controls, not a WebView. It now includes auth, three-step onboarding, native workout plans, active workout logging with sets/reps/load, elapsed and rest timers, exercise library, progress and measurement logging, personal records, AI coach conversation and account profile.
 
-The mobile app stores the bearer token in iOS Keychain / Android Keystore through Expo SecureStore. The existing website session flow is unchanged.
+### API integration
 
-## Delivery phases
+- Auth: `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`
+- Onboarding/profile: `PUT /api/profile`
+- Training: `GET /api/plans`, `POST /api/plans`, `GET /api/workouts`, `POST /api/workouts`
+- Exercise catalog: `GET /api/exercises`
+- Progress: `GET /api/progress`, `POST /api/progress/measurement`
+- AI coach: `GET /api/ai/conversations`, `POST /api/ai/coach`
 
-1. Native foundation: Expo app, native auth, home, plans, exercise catalogue and profile.
-2. Workout experience: workout detail, active workout, set logging, rest timer, session completion and PRs.
-3. Feature parity: onboarding, profile editing, AI coach, explore/content, favorites and subscriptions.
-4. Platform services: push notifications, deep links, offline workout cache, analytics and crash reporting.
-5. Production hardening: shared durable DB, rate limiting, secret rotation, API health monitoring, automated tests and store privacy requirements.
-6. Release: EAS development/preview/production builds, TestFlight, Google Play internal testing, store metadata and review.
+Bearer token authentication is supported by the existing auth middleware. Mobile stores it in SecureStore. Browser auth remains on the existing HttpOnly cookie flow; no web auth rewrite is needed.
 
-## Important security / production findings
+## Remaining delivery stages
 
-- A JWT secret must be stable across server restarts and shared API instances; configure `JWT_SECRET` in production.
-- `.data/repwise.db` is committed in the current repository. Treat it as a development/demo database only; do not deploy it as production user data. Remove it from version control in a separate security/data migration after confirming whether it contains any data that must be retained.
-- The current password-reset endpoint returns a `previewResetCode` in the API response and does not send email. Replace this with a real verified email delivery flow before production.
-- The server's built-in SQLite fallback is local disk state. Use the existing MongoDB option or another durable shared datastore for multi-instance deployments.
-- Payment and Gemini credentials must stay server-side.
-- Native app setup requires a public HTTPS API URL; no API hostname or production secrets are assumed here.
+1. Native plan builder and AI workout-plan generation.
+2. Native profile editor and subscription management.
+3. Offline workout drafts and safe retry/sync.
+4. Push notifications, deep links, analytics and crash reporting.
+5. Admin experience (likely web-first).
+6. Automated API / app tests, accessibility and physical-device QA.
+7. EAS development, preview, TestFlight and Play internal builds.
 
-## Acceptance criteria before store submission
+## Production blockers and security notes
 
-- Sign-up, sign-in, sign-out and session restoration on physical iOS and Android devices.
-- User A cannot access User B's plans, workouts, measurements or AI conversations.
-- Workout logging survives app restarts and network interruptions.
-- Website and mobile changes sync through the same production database.
-- No server secrets are present in the mobile bundle.
-- Accessibility, small-screen layouts, empty/error/loading states and offline behavior are tested.
-- EAS builds pass; TestFlight and Play internal testing completed.
+- `src/server/auth.ts` currently generates a random JWT secret when `JWT_SECRET` is absent. Production must configure a stable secret; do not silently rotate it on each process start.
+- The app currently has SQLite local fallback. Production cross-device and multi-instance data requires a configured shared durable database. Verify the existing MongoDB mode is active and tested before store launch.
+- The password-reset endpoint returns a preview reset code in the API response and has no email delivery integration. Replace it with a real email verification/reset flow before production.
+- Keep Gemini and payment credentials on the server.
+- Repository currently tracks `.data/repwise.db`. Review its contents and retention requirements before removing it from version control; do not delete possible user data without confirmation.
+
+## Release acceptance
+
+- Sign up, login, restore session and logout on physical iOS and Android.
+- Website and mobile changes sync to the same durable database.
+- User data isolation verified between separate accounts.
+- Workout session and measurement writes survive restarts and transient network failures.
+- No secrets bundled in native app.
+- EAS builds, TestFlight and Play internal testing complete.

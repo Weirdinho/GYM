@@ -1,56 +1,60 @@
 # REPWISE native mobile app
 
-This is the native iOS and Android client for the existing REPWISE platform. It is a real React Native / Expo application, not a WebView wrapper. The existing React + Vite website remains the web client.
+A native React Native / Expo application for iOS and Android. It is not a WebView. The website remains the existing React + Vite application. All clients call the same Express API and share the same user records when the API is deployed against a shared durable database.
 
 ## Requirements
 
-- Node.js 20.19.4 or newer
-- Expo Go for local device previews, or EAS Build for installable binaries
-- A deployed REPWISE API URL
+- Node.js 20.19.4+
+- Expo Go or iOS / Android emulator
+- Public HTTPS URL for the REPWISE API
 
-## Setup
+## Install and run (Windows, macOS, Linux)
 
 ```bash
 cd apps/mobile
 npm install
 ```
 
-Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_URL` to the public HTTPS URL of the existing Express API. Do not put Gemini, Stripe, Paystack, JWT or other server secrets in Expo public environment variables.
-
-Start the app:
+Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_URL` to the deployed API origin. Never place Gemini, JWT, payment or other server secrets in Expo public variables.
 
 ```bash
 npx expo start
 ```
 
-Scan the QR code with Expo Go, or press `a` / `i` to open an available emulator. iOS simulator builds require macOS; EAS cloud builds can produce iOS binaries from Windows.
+Scan the QR code with Expo Go, or press `a` to open Android. iOS simulator requires macOS; EAS cloud builds can build iOS from Windows.
 
-## Current native screens
+## Native functionality currently implemented
 
-- Email/password sign in and account creation
-- Home dashboard with synced workout, plan and body-weight summary
-- Saved workout plan list
+- Email/password sign-in and account registration
+- Three-step athlete onboarding saved through `PUT /api/profile`; server creates the starter plan
+- Secure token persistence through Expo SecureStore (iOS Keychain / Android Keystore)
+- Dashboard, saved plans and native workout execution
+- Set/repetition/load logging, elapsed workout timer, rest countdown and session save
 - Exercise library
+- Progress, measurement logging, workout history and personal records
+- AI Coach conversations using server-side Gemini
 - Account profile and sign out
 
-The app stores the API bearer token with Expo SecureStore and calls the existing Express API. It does not embed the website in a WebView.
+## Shared API
 
-## API and production deployment
+The native client uses the existing server endpoints. Website and mobile clients remain separate front ends; user identity and data are shared through the backend.
 
-The current backend is a Node/Express service with a local SQLite fallback and optional MongoDB mode. A local SQLite file is not a shared production database across multiple server instances. For real cross-device account sync, deploy the API with a durable shared database (MongoDB is already an optional configured mode), set a stable `JWT_SECRET`, configure `GEMINI_API_KEY` and payment secrets only on the server, and set `EXPO_PUBLIC_API_URL` to that API.
+## Production deployment checklist
 
-The native app uses bearer tokens returned by the existing auth endpoints. The website continues to use its existing same-origin session-cookie flow.
+1. Configure a stable, high-entropy `JWT_SECRET` on the API service. The current auth module generates a random secret at process start if missing, which invalidates existing sessions after restarts and cannot validate tokens across multiple instances.
+2. Configure `MONGODB_URI` and verify every API data path uses the shared durable database. The current SQLite mode stores data on local disk and is not a shared multi-instance production database.
+3. Configure `GEMINI_API_KEY` server-side to enable AI Coach and AI plan generation.
+4. Set `EXPO_PUBLIC_API_URL` to the HTTPS API origin.
+5. Configure final bundle identifiers, icons, splash artwork, privacy policy, account deletion and store disclosures before submission.
 
-## App Store release
-
-Use EAS Build after configuring Apple Developer and Google Play developer credentials:
+## Builds
 
 ```bash
-npx eas-cli build --platform all
+npx eas-cli build --platform android --profile preview
+npx eas-cli build --platform ios --profile preview
+npx eas-cli build --platform all --profile production
 ```
 
-Set the final iOS bundle identifier and Android application ID before first store submission. Add privacy policy, account deletion, store screenshots, app icon/splash assets and required privacy disclosures before release.
+## Still to build
 
-## Known follow-up work
-
-The initial native foundation connects authentication, dashboard, saved plans, exercise catalogue and profile. Native workout logging, AI coach chat, onboarding/profile editing, subscription checkout, push notifications, offline caching and admin tools still need dedicated native screens and end-to-end validation. These are not represented as completed features.
+Native plan creation / AI plan generation UI, editable profile, subscription checkout, push notifications, offline-first sync, app deep links, and a full admin console. Do not advertise these as available until implemented and tested.
