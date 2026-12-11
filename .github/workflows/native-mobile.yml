@@ -6,6 +6,7 @@ on:
       - 'server.ts'
       - 'src/server/**'
       - 'package.json'
+      - 'tsconfig.json'
       - '.env.example'
       - 'public/**'
       - 'docs/**'
