@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { getEncryptedLocalItem, setEncryptedLocalItem } from './secureStorage';
+import { getEncryptedLocalItem, setEncryptedLocalItem, removeEncryptedItemsWithPrefix } from './secureStorage';
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '');
 const TOKEN_KEY = 'repwise_access_token';
@@ -11,6 +11,8 @@ export async function readToken() {
   return SecureStore.getItemAsync(TOKEN_KEY);
 }
 export async function clearToken() {
+  const token = await SecureStore.getItemAsync(TOKEN_KEY);
+  if (token) await removeEncryptedItemsWithPrefix('repwise_cache:' + token.split('.')[1] + ':');
   await SecureStore.deleteItemAsync(TOKEN_KEY);
 }
 
