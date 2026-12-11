@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "REPWISE",
+    "slug": "repwise",
+    "scheme": "repwise",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "fit.repwise.app"
+    },
+    "android": {
+      "package": "fit.repwise.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#101411"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
