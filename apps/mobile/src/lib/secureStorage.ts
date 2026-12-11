@@ -10,8 +10,8 @@ async function getKey():Promise<string>{
  return keyPromise;
 }
 export async function getEncryptedLocalItem(key:string):Promise<string|null>{
- const stored=await AsyncStorage.getItem(key);if(!stored)return null;const [nonceHex,cipherHex]=stored.split('.');if(!nonceHex||!cipherHex)return null;
- try{const plain=gcm(hexToBytes(await getKey()),hexToBytes(nonceHex)).decrypt(hexToBytes(cipherHex));return new TextDecoder().decode(plain)||null;}catch{return null;}
+ const stored=await AsyncStorage.getItem(key);if(!stored)return null;const [nonceHex,cipherHex]=stored.split('.');if(!nonceHex||!cipherHex){await AsyncStorage.removeItem(key);return null;}
+ try{const plain=gcm(hexToBytes(await getKey()),hexToBytes(nonceHex)).decrypt(hexToBytes(cipherHex));return new TextDecoder().decode(plain)||null;}catch{await AsyncStorage.removeItem(key);return null;}
 }
 export async function setEncryptedLocalItem(key:string,value:string):Promise<void>{
  const nonce=await Crypto.getRandomBytesAsync(12);const nonceHex=bytesToHex(nonce);const cipher=gcm(hexToBytes(await getKey()),nonce).encrypt(new TextEncoder().encode(value));await AsyncStorage.setItem(key,nonceHex+'.'+bytesToHex(cipher));
