@@ -315,7 +315,7 @@ export interface PlatformSettings {
     ttsConfigured: boolean;
     videoRendererConfigured: boolean;
     googleAuthConfigured: boolean;
-    databaseMode: 'sqlite-local' | 'mongodb';
+    databaseMode: 'sqlite-local';
   };
   brandTagline: string;
   maintenanceMode: boolean;
