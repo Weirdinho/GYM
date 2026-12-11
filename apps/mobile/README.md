@@ -4,7 +4,7 @@ REPWISE has three clients: the existing React + Vite website and separate native
 
 ## Requirements
 
-- Node.js 20.19.4+
+- Node.js 22.13+ (required by Expo SDK 58)
 - EAS CLI (npm install -g eas-cli)
 - An EAS project linked with eas init
 - A public HTTPS API origin
@@ -15,6 +15,8 @@ REPWISE has three clients: the existing React + Vite website and separate native
 ~~~bash
 cd apps/mobile
 npm install
+npx expo install --fix
+npx expo-doctor
 ~~~
 
 Copy .env.example to .env and set EXPO_PUBLIC_API_URL. Store public RevenueCat SDK keys here when configured. Never put RevenueCat secret API keys, JWT secrets, Gemini keys, Resend keys or webhook secrets in Expo public variables.
@@ -23,7 +25,7 @@ Copy .env.example to .env and set EXPO_PUBLIC_API_URL. Store public RevenueCat S
 npx expo start
 ~~~
 
-Most screens work in Expo Go. Real RevenueCat purchases and remote push notification testing require an EAS development/preview build with native modules and platform credentials.
+Use the SDK 58-compatible Expo Go release for quick UI testing. Real RevenueCat purchases and remote push notification testing require an EAS development/preview build with native modules and platform credentials.
 
 ## Native features
 
