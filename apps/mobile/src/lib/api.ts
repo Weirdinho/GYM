@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getEncryptedLocalItem, setEncryptedLocalItem } from './secureStorage';
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '');
 const TOKEN_KEY = 'repwise_access_token';
@@ -19,7 +19,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const method = (options.method || 'GET').toUpperCase();
   const cacheKey = 'repwise_cache:' + (token ? token.split('.')[1] : 'public') + ':' + path;
   if (!API_URL) {
-    if (method === 'GET') { const cached = await AsyncStorage.getItem(cacheKey); if (cached) return JSON.parse(cached) as T; }
+    if (method === 'GET') { const cached = await getEncryptedLocalItem(cacheKey); if (cached) return JSON.parse(cached) as T; }
     throw new Error('Set EXPO_PUBLIC_API_URL to your deployed REPWISE API URL.');
   }
   const headers = new Headers(options.headers);
@@ -30,13 +30,13 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   let response: Response;
   try { response = await fetch(`${API_URL}${path}`, { ...options, headers }); }
   catch (error) {
-    if (method === 'GET') { const cached = await AsyncStorage.getItem(cacheKey); if (cached) return JSON.parse(cached) as T; }
+    if (method === 'GET') { const cached = await getEncryptedLocalItem(cacheKey); if (cached) return JSON.parse(cached) as T; }
     throw error;
   }
   const body = await response.text();
   let data: any = {};
   try { data = body ? JSON.parse(body) : {}; } catch { data = { error: body }; }
   if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
-  if (method === 'GET') await AsyncStorage.setItem(cacheKey, JSON.stringify(data));
+  if (method === 'GET') await setEncryptedLocalItem(cacheKey, JSON.stringify(data));
   return data as T;
 }

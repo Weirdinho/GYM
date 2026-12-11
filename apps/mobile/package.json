@@ -30,11 +30,14 @@
     "expo-device": "~55.0.21",
     "expo-notifications": "~55.0.27",
     "expo-dev-client": "~55.0.41",
-    "react-native-purchases": "^11.0.0"
+    "react-native-purchases": "^11.0.0",
+    "expo-crypto": "~55.0.19",
+    "crypto-js": "^4.2.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",
-    "typescript": "~5.9.2"
+    "typescript": "~5.9.2",
+    "@types/crypto-js": "^4.2.2"
   },
   "engines": {
     "node": ">=20.19.4"

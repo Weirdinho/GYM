@@ -1,9 +1,9 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getEncryptedLocalItem, setEncryptedLocalItem } from './secureStorage';
 import { api } from './api';
 type QueuedMutation = { id: string; userId: string; path: string; body: Record<string, unknown>; createdAt: string };
 const KEY = 'repwise_offline_mutations';
-async function readQueue(): Promise<QueuedMutation[]> { try { return JSON.parse((await AsyncStorage.getItem(KEY)) || '[]') as QueuedMutation[]; } catch { return []; } }
-async function writeQueue(queue: QueuedMutation[]) { await AsyncStorage.setItem(KEY, JSON.stringify(queue)); }
+async function readQueue(): Promise<QueuedMutation[]> { try { return JSON.parse((await getEncryptedLocalItem(KEY)) || '[]') as QueuedMutation[]; } catch { return []; } }
+async function writeQueue(queue: QueuedMutation[]) { await setEncryptedLocalItem(KEY, JSON.stringify(queue)); }
 function isNetworkFailure(error: unknown) { if (error instanceof TypeError) return true; const m = error instanceof Error ? error.message.toLowerCase() : ''; return m.includes('network request failed') || m.includes('network error') || m.includes('failed to fetch'); }
 export async function mutateOrQueue<T>(userId: string, path: string, body: Record<string, unknown>): Promise<{ data?: T; queued: boolean }> {
   const mutation = { ...body, clientMutationId: String(body.clientMutationId || ('mob-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10)) ) };
