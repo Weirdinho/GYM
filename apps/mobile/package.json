@@ -25,7 +25,12 @@
     "lucide-react-native": "^0.546.0",
     "expo-font": "~55.0.8",
     "expo-linking": "~55.0.17",
-    "react-native-svg": "15.15.3"
+    "react-native-svg": "15.15.3",
+    "@react-native-community/netinfo": "11.5.2",
+    "expo-device": "~55.0.21",
+    "expo-notifications": "~55.0.27",
+    "expo-dev-client": "~55.0.41",
+    "react-native-purchases": "^11.0.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",

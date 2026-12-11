@@ -64,6 +64,32 @@ import type {
 } from './src/types/repwise.ts';
 
 seedDatabaseIfEmpty();
+db.exec(`
+  CREATE TABLE IF NOT EXISTS device_push_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, expo_push_token TEXT NOT NULL, platform TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(user_id, expo_push_token));
+  CREATE INDEX IF NOT EXISTS idx_device_push_tokens_user ON device_push_tokens(user_id);
+  CREATE TABLE IF NOT EXISTS mobile_mutations (user_id TEXT NOT NULL, mutation_id TEXT NOT NULL, response_json TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id, mutation_id));
+`);
+try { db.exec('ALTER TABLE users ADD COLUMN subscription_provider TEXT'); } catch { /* Existing database already has the column. */ }
+function getMobileMutation(userId: string, mutationId: string): unknown | null {
+  if (!mutationId || mutationId.length > 120) return null;
+  const row = db.prepare('SELECT response_json FROM mobile_mutations WHERE user_id = ? AND mutation_id = ?').get(userId, mutationId) as { response_json: string } | undefined;
+  return row ? JSON.parse(row.response_json) : null;
+}
+function saveMobileMutation(userId: string, mutationId: string, response: unknown): void {
+  if (!mutationId || mutationId.length > 120) return;
+  db.prepare('INSERT OR IGNORE INTO mobile_mutations (user_id, mutation_id, response_json, created_at) VALUES (?, ?, ?, ?)').run(userId, mutationId, JSON.stringify(response), new Date().toISOString());
+}
+async function sendExpoPush(userId: string, title: string, body: string, data: Record<string, string> = {}): Promise<void> {
+  const rows = db.prepare('SELECT expo_push_token FROM device_push_tokens WHERE user_id = ?').all(userId) as Array<{ expo_push_token: string }>;
+  if (!rows.length) return;
+  try {
+    const response = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(rows.map(row => ({ to: row.expo_push_token, sound: 'default', title, body, data, priority: 'high' }))) });
+    if (!response.ok) return;
+    const result = await response.json() as { data?: Array<{ status?: string; details?: { error?: string } }> };
+    (result.data || []).forEach((ticket, index) => { if (ticket.status === 'error' && ticket.details?.error === 'DeviceNotRegistered') db.prepare('DELETE FROM device_push_tokens WHERE user_id = ? AND expo_push_token = ?').run(userId, rows[index]?.expo_push_token); });
+  } catch { /* Push delivery is best-effort. */ }
+}
+
 
 const app = express();
 app.set('trust proxy', 1);
@@ -198,29 +224,23 @@ app.post('/api/auth/demo', (req: Request, res: Response) => {
   res.json({ user, token });
 });
 
-app.post('/api/auth/forgot-password', (req: Request, res: Response) => {
+app.post('/api/auth/forgot-password', async (req: Request, res: Response) => {
   const email = String(req.body?.email ?? '').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    res.status(400).json({ error: 'Enter a valid email address.' });
-    return;
-  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { res.status(400).json({ error: 'Enter a valid email address.' }); return; }
+  const resendKey = process.env.RESEND_API_KEY?.trim(); const from = process.env.EMAIL_FROM?.trim();
+  if (!resendKey || !from) { res.status(503).json({ error: 'Password recovery email is not configured. Add RESEND_API_KEY and EMAIL_FROM to the API environment.' }); return; }
   const row = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as { id: string } | undefined;
   if (row) {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const code = String(crypto.randomInt(100000, 1000000));
     resetTokens.set(email, { email, code, expiresAt: Date.now() + 15 * 60 * 1000 });
-    res.json({
-      sent: true,
-      message: 'Verification code generated for password reset.',
-      previewResetCode: code,
-    });
-    return;
+    const resetLink = 'repwise://reset-password?email=' + encodeURIComponent(email) + '&code=' + code;
+    try {
+      const sent = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [email], subject: 'Reset your REPWISE password', text: 'Your REPWISE password reset code is ' + code + '. It expires in 15 minutes. Open REPWISE and enter this code, or use this link: ' + resetLink + '. If you did not request this, ignore this email.', html: '<p>Your REPWISE password reset code is <strong>' + code + '</strong>.</p><p>It expires in 15 minutes.</p><p><a href="' + resetLink + '">Open REPWISE to reset your password</a></p><p>If you did not request this, ignore this email.</p>' }) });
+      if (!sent.ok) { resetTokens.delete(email); res.status(502).json({ error: 'Could not send the password recovery email. Try again later.' }); return; }
+    } catch { resetTokens.delete(email); res.status(502).json({ error: 'Could not send the password recovery email. Try again later.' }); return; }
   }
-  res.json({
-    sent: true,
-    message: 'If an account matches that email, a verification code has been issued.',
-  });
+  res.json({ sent: true, message: 'If an account matches that email, a password reset email has been sent.' });
 });
-
 app.post('/api/auth/reset-password', (req: Request, res: Response) => {
   const email = String(req.body?.email ?? '').trim().toLowerCase();
   const code = String(req.body?.code ?? '').trim();
@@ -256,6 +276,22 @@ app.get('/api/auth/me', optionalUser, (req: AuthedRequest, res: Response) => {
   res.json({ user: req.authUser });
 });
 
+app.delete('/api/account', requireUser, (req: AuthedRequest, res: Response) => {
+  const userId = req.authUser!.id; resetTokens.delete(req.authUser!.email.toLowerCase()); db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const table of ['user_favorites','workout_plans','workout_sessions','body_measurements','ai_conversations','payments','device_push_tokens','mobile_mutations']) db.prepare('DELETE FROM ' + table + ' WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM users WHERE id = ?').run(userId); db.exec('COMMIT'); clearSessionCookie(req, res, USER_COOKIE_NAME);
+    res.json({ ok: true, message: 'Your REPWISE account and associated personal data have been deleted.' });
+  } catch { db.exec('ROLLBACK'); res.status(500).json({ error: 'Account deletion failed. Please try again.' }); }
+});
+app.post('/api/mobile/push-token', requireUser, (req: AuthedRequest, res: Response) => {
+  const token = String(req.body?.token ?? '').trim(); const platform = req.body?.platform === 'ios' ? 'ios' : req.body?.platform === 'android' ? 'android' : '';
+  if (!/^Expo(nent)?PushToken\[[^\]]+\]$/.test(token) || !platform) { res.status(400).json({ error: 'A valid Expo push token and device platform are required.' }); return; }
+  const now = new Date().toISOString();
+  db.prepare('INSERT INTO device_push_tokens (user_id, expo_push_token, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, expo_push_token) DO UPDATE SET platform = excluded.platform, updated_at = excluded.updated_at').run(req.authUser!.id, token, platform, now, now);
+  res.json({ ok: true });
+});
+app.delete('/api/mobile/push-token', requireUser, (req: AuthedRequest, res: Response) => { const token = String(req.body?.token ?? '').trim(); if (token) db.prepare('DELETE FROM device_push_tokens WHERE user_id = ? AND expo_push_token = ?').run(req.authUser!.id, token); res.json({ ok: true }); });
 app.post('/api/auth/logout', (req: Request, res: Response) => {
   clearSessionCookie(req, res, USER_COOKIE_NAME);
   res.json({ ok: true });
@@ -432,6 +468,9 @@ app.get('/api/workouts', requireUser, (req: AuthedRequest, res: Response) => {
 
 app.post('/api/workouts', requireUser, (req: AuthedRequest, res: Response) => {
   const user = req.authUser!;
+  const mutationId = String(req.body?.clientMutationId ?? '');
+  const replay = getMobileMutation(user.id, mutationId);
+  if (replay) { res.status(200).json(replay); return; }
   const { planId, title, durationSec, exercises, notes } = req.body as {
     planId?: string;
     title: string;
@@ -471,7 +510,10 @@ app.post('/api/workouts', requireUser, (req: AuthedRequest, res: Response) => {
     JSON.stringify(session),
     session.completedAt
   );
-  res.status(201).json({ session, personalRecords: getAllUserPRs(user.id) });
+  const responseBody = { session, personalRecords: getAllUserPRs(user.id) };
+  saveMobileMutation(user.id, mutationId, responseBody);
+  void sendExpoPush(user.id, 'Workout saved', 'Your ' + session.title + ' session is in your training history.', { screen: 'progress' });
+  res.status(201).json(responseBody);
 });
 
 // ---------- PROGRESS & BODY MEASUREMENTS ----------
@@ -486,6 +528,9 @@ app.get('/api/progress', requireUser, (req: AuthedRequest, res: Response) => {
 
 app.post('/api/progress/measurement', requireUser, (req: AuthedRequest, res: Response) => {
   const user = req.authUser!;
+  const mutationId = String(req.body?.clientMutationId ?? '');
+  const replay = getMobileMutation(user.id, mutationId);
+  if (replay) { res.status(200).json(replay); return; }
   const weightKg = Number(req.body?.weightKg);
   if (!weightKg || weightKg < 25 || weightKg > 350) {
     res.status(400).json({ error: 'Please enter a valid body weight in kg (25–350).' });
@@ -515,7 +560,9 @@ app.post('/api/progress/measurement', requireUser, (req: AuthedRequest, res: Res
   const updatedProfile = { ...user.profile, weightKg };
   db.prepare('UPDATE users SET profile_json = ? WHERE id = ?').run(JSON.stringify(updatedProfile), user.id);
 
-  res.status(201).json({ measurement: m, measurements: listUserMeasurements(user.id) });
+  const responseBody = { measurement: m, measurements: listUserMeasurements(user.id) };
+  saveMobileMutation(user.id, mutationId, responseBody);
+  res.status(201).json(responseBody);
 });
 
 // ---------- AI ENDPOINTS (SERVER-SIDE GEMINI) ----------
@@ -699,75 +746,45 @@ app.get('/api/subscriptions/me', requireUser, (req: AuthedRequest, res: Response
   });
 });
 
-app.post('/api/subscriptions/checkout', requireUser, (req: AuthedRequest, res: Response) => {
-  const user = req.authUser!;
-  const provider = req.body?.provider === 'paystack' ? 'paystack' : 'stripe';
-  const interval = req.body?.interval === 'yearly' ? 'yearly' : 'monthly';
-  const integrations = getPlatformIntegrations();
-
-  if (provider === 'stripe' && !integrations.stripeConfigured) {
-    res.status(503).json({
-      configured: false,
-      provider: 'stripe',
-      error:
-        'Stripe live checkout requires STRIPE_SECRET_KEY in Settings > Secrets. Billing architecture is ready once configured.',
-    });
-    return;
-  }
-  if (provider === 'paystack' && !integrations.paystackConfigured) {
-    res.status(503).json({
-      configured: false,
-      provider: 'paystack',
-      error:
-        'Paystack live checkout requires PAYSTACK_SECRET_KEY in Settings > Secrets. Billing architecture is ready once configured.',
-    });
-    return;
-  }
-
-  const pricing = getPricingConfig();
-  const amount =
-    provider === 'paystack'
-      ? interval === 'yearly'
-        ? pricing.ngnYearly
-        : pricing.ngnMonthly
-      : interval === 'yearly'
-      ? pricing.usdYearly
-      : pricing.usdMonthly;
-
-  db.prepare(
-    "UPDATE users SET plan_tier = 'pro', subscription_status = 'active', billing_interval = ? WHERE id = ?"
-  ).run(interval, user.id);
-
-  const payId = `pay-${crypto.randomUUID().slice(0, 8)}`;
-  const now = new Date().toISOString();
-  db.prepare('INSERT INTO payments (id, user_id, data_json, created_at) VALUES (?, ?, ?, ?)').run(
-    payId,
-    user.id,
-    JSON.stringify({
-      id: payId,
-      userId: user.id,
-      userName: user.name,
-      provider,
-      amount,
-      currency: provider === 'paystack' ? 'NGN' : 'USD',
-      status: 'succeeded',
-      planLabel: `REPWISE Pro · ${interval === 'yearly' ? 'Annual' : 'Monthly'}`,
-      createdAt: now,
-    }),
-    now
-  );
-
-  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as unknown as DbUserRow;
-  res.json({ user: rowToUser(row), payments: listPayments(user.id) });
+app.post('/api/subscriptions/checkout', requireUser, (_req: AuthedRequest, res: Response) => {
+  res.status(503).json({ configured: false, error: 'Subscription checkout is disabled until verified store billing is configured. No account will be upgraded without a verified transaction.' });
+});
+app.post('/api/subscriptions/cancel', requireUser, (_req: AuthedRequest, res: Response) => {
+  res.status(503).json({ error: 'Manage or cancel your subscription through your Apple App Store or Google Play account. Store cancellation confirmation is synced by RevenueCat.' });
 });
 
-app.post('/api/subscriptions/cancel', requireUser, (req: AuthedRequest, res: Response) => {
-  const user = req.authUser!;
-  db.prepare("UPDATE users SET plan_tier = 'free', subscription_status = 'cancelled' WHERE id = ?").run(user.id);
-  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as unknown as DbUserRow;
-  res.json({ user: rowToUser(row) });
+app.post('/api/subscriptions/revenuecat/webhook', (req: Request, res: Response) => {
+  const secret = process.env.REVENUECAT_WEBHOOK_AUTH?.trim(); const supplied = String(req.headers.authorization || '');
+  if (!secret) { res.status(503).json({ error: 'RevenueCat webhook authentication is not configured.' }); return; }
+  const a = Buffer.from(supplied.replace(/^Bearer\s+/i, '')); const b = Buffer.from(secret);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) { res.status(401).json({ error: 'Invalid webhook authorization.' }); return; }
+  const event = req.body?.event; const userId = String(event?.app_user_id || ''); const entitlement = process.env.REVENUECAT_PRO_ENTITLEMENT_ID?.trim() || 'pro';
+  if (!event?.id || !userId || userId.startsWith('$RCAnonymousID')) { res.status(400).json({ error: 'A valid RevenueCat event and identified app user are required.' }); return; }
+  const user = db.prepare('SELECT id FROM users WHERE id = ?').get(userId) as { id: string } | undefined;
+  if (!user) { res.json({ received: true, ignored: true }); return; }
+  const type = String(event.type || ''); const activeEvents = ['INITIAL_PURCHASE','RENEWAL','PRODUCT_CHANGE','UNCANCELLATION','NON_RENEWING_PURCHASE','SUBSCRIPTION_EXTENDED'];
+  const eventEntitlements = Array.isArray(event.entitlement_ids) ? event.entitlement_ids.map(String) : event.entitlement_id ? [String(event.entitlement_id)] : [];
+  if (activeEvents.includes(type) && eventEntitlements.includes(entitlement)) db.prepare("UPDATE users SET plan_tier = 'pro', subscription_status = 'active', subscription_provider = 'revenuecat' WHERE id = ?").run(userId);
+  else if (type === 'EXPIRATION' && eventEntitlements.includes(entitlement)) db.prepare("UPDATE users SET plan_tier = 'free', subscription_status = 'free', billing_interval = NULL, subscription_provider = NULL WHERE id = ?").run(userId);
+  res.json({ received: true });
 });
-
+app.post('/api/subscriptions/refresh', requireUser, async (req: AuthedRequest, res: Response) => {
+  const apiKey = process.env.REVENUECAT_SECRET_API_KEY?.trim(); const entitlementId = process.env.REVENUECAT_PRO_ENTITLEMENT_ID?.trim() || 'pro';
+  if (!apiKey) { res.status(503).json({ configured: false, error: 'RevenueCat server verification is not configured.' }); return; }
+  try {
+    const response = await fetch('https://api.revenuecat.com/v1/subscribers/' + encodeURIComponent(req.authUser!.id), { headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' } });
+    if (!response.ok) { res.status(502).json({ error: 'Could not verify your store subscription with RevenueCat.' }); return; }
+    const payload = await response.json() as { subscriber?: { entitlements?: Record<string, { expires_date?: string | null }> } };
+    const entitlement = payload.subscriber?.entitlements?.[entitlementId]; const active = Boolean(entitlement && (!entitlement.expires_date || Date.parse(entitlement.expires_date) > Date.now()));
+    if (active) db.prepare("UPDATE users SET plan_tier = 'pro', subscription_status = 'active', subscription_provider = 'revenuecat' WHERE id = ?").run(req.authUser!.id);
+    else {
+      const current = db.prepare('SELECT subscription_provider FROM users WHERE id = ?').get(req.authUser!.id) as { subscription_provider?: string | null } | undefined;
+      if (current?.subscription_provider === 'revenuecat') db.prepare("UPDATE users SET plan_tier = 'free', subscription_status = 'free', billing_interval = NULL, subscription_provider = NULL WHERE id = ?").run(req.authUser!.id);
+    }
+    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.authUser!.id) as unknown as DbUserRow;
+    res.json({ configured: true, active, user: rowToUser(row) });
+  } catch { res.status(502).json({ error: 'Subscription verification is temporarily unavailable.' }); }
+});
 // ---------- ADMIN AUTH & PROTECTED ROUTES ----------
 app.get('/api/admin/status', (req: AuthedRequest, res: Response) => {
   const claimState = isAdminClaimedOrEnvConfigured();
