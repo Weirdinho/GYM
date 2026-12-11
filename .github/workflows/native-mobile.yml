@@ -15,6 +15,7 @@ on:
     branches: [main, feat/native-mobile-app]
     paths:
       - 'apps/mobile/**'
+      - 'tsconfig.json'
       - 'server.ts'
       - 'src/server/**'
       - 'package.json'
